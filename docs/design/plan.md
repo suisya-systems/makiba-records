@@ -375,3 +375,36 @@ Estimate: 51 Issues and 52 to 62 pull requests. The switch to Rust changed no de
 - Width. The graph has sixteen levels (M7 included) and at most eight Issues on one level, so beyond the three to five workers named above it is a chain, not a lack of workers, that is waited for.
 
 Within those limits the pull-request count is not what decides the time; the owner's availability for the probes and for M4-5 and M7 is.
+
+## 10. Sharing code with the companion (decided 2026-12-17)
+
+The person decided how makiba and the companion product (the person's 相棒; "the companion" below; its repository is suisya-systems/kureha) share code. The rule is: share judgements, not infrastructure.
+
+The second user is known and planned, so this plan does not wait for one to appear. The person builds the companion on top of makiba. Its design already fixes what an approval binds to: the sender, the recipients, the body and the source version.
+
+### 10.1 What is not shared
+
+The daemon, the database layer and the MCP door are not shared. The reason is that the two builds really differ, not how many users there are:
+- The companion is async (Tokio, Serenity); makiba stays synchronous.
+- The companion keeps its own SQLite database versioned by `user_version`; makiba versions its database with `schema_migrations`.
+- The companion would use rmcp for MCP; makiba keeps its own MCP door.
+
+Both products also repeat OS-level work: files, processes, temporary files. That repetition is handled by both depending on the same libraries (rustix, tempfile), not by a shared crate (Issue 2291).
+
+### 10.2 Stages
+
+1. **Separate fetch, judge and execute.**
+   - When code is touched anyway, split it so that a judgement takes plain inputs and runs without the database or the terminals. Issue 2161 now asks for this for the start-readiness judgement.
+   - **The approval-vs-execution matcher** checks that what runs is what was approved. It is split out of the database the same way, as #2161-style work or under its own Issue. From the start, its tests hold two cases:
+     - makiba's case: the head and the required CI;
+     - the companion's case: the sender, the recipients, the body and the source version.
+
+     The matcher's input shape must pass both. Writing the companion's case needs no companion code.
+2. **A workspace crate inside the makiba repository, as soon as the matcher passes both cases.** It does not wait for the companion to implement sending. makiba is still distributed as one binary.
+3. **A standalone open-source library, only after another repository's CI uses it.** The first candidate is the Acceptance Check. It can be extracted only after its tie to Cargo and pytest, and to the signer name `makiba-owner`, has been removed.
+
+No crate is made before the matcher passes both cases.
+
+The design review of makiba's own tasks asks two questions to the same end, in makiba's `.claude/rules/generic-code-and-dependencies.md`:
+- what std, an existing dependency or a new library could replace;
+- which judgement a known next product of the person needs, and whether the input shape already passes its case.
